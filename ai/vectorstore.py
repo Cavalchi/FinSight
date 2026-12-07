@@ -27,7 +27,7 @@ from __future__ import annotations
 import os
 import sys
 from dataclasses import dataclass
-from datetime import datetime
+from functools import lru_cache
 from typing import Optional
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -58,6 +58,16 @@ def _vec_to_pg(vec: list[float]) -> str:
     return "[" + ",".join(f"{v:.6f}" for v in vec) + "]"
 
 
+@lru_cache(maxsize=1)
+def _get_model():
+    """Carrega o modelo uma vez por processo (leva segundos; antes era a cada pergunta)."""
+    try:
+        from sentence_transformers import SentenceTransformer
+    except ImportError:
+        raise ImportError("sentence-transformers not installed. Run: pip install sentence-transformers")
+    return SentenceTransformer(EMBEDDING_MODEL)
+
+
 def search(
     query: str,
     top_k: int = TOP_K,
@@ -76,14 +86,7 @@ def search(
     Returns:
         Lista de RetrievedChunk, ordenada por similaridade decrescente.
     """
-    try:
-        from sentence_transformers import SentenceTransformer
-    except ImportError:
-        raise ImportError("sentence-transformers not installed. Run: pip install sentence-transformers")
-
-    # Gera embedding da query
-    model = SentenceTransformer(EMBEDDING_MODEL)
-    query_vec = model.encode(query).tolist()
+    query_vec = _get_model().encode(query).tolist()
     vec_str = _vec_to_pg(query_vec)
 
     logger.info(f"Searching vectorstore: query='{query[:60]}…' top_k={top_k}")

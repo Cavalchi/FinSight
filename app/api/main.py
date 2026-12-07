@@ -19,7 +19,7 @@ import sys
 from typing import Any
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy import text
@@ -112,10 +112,10 @@ def get_metrics(ticker: str) -> list[dict[str, Any]]:
 
 
 @app.get("/api/news")
-def get_news(limit: int = 30) -> list[dict[str, Any]]:
+def get_news(limit: int = Query(30, ge=1, le=200)) -> list[dict[str, Any]]:
     """Returns the most recent news items."""
     engine = get_engine()
-    query = text(f"""
+    query = text("""
         SELECT
             headline,
             source,
@@ -126,10 +126,10 @@ def get_news(limit: int = 30) -> list[dict[str, Any]]:
             related_tickers
         FROM raw_news
         ORDER BY published_at DESC NULLS LAST
-        LIMIT {limit}
+        LIMIT :limit
     """)
     with engine.connect() as conn:
-        result = conn.execute(query)
+        result = conn.execute(query, {"limit": limit})
         cols = result.keys()
         rows = []
         for row in result:

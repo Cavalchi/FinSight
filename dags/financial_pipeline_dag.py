@@ -12,7 +12,7 @@ Fluxo de tarefas (em ordem):
   6. embed_news           → gera embeddings das novas notícias (Fase 5)
   [futuro] notify_slack   → envia resumo do dia no Slack
 
-Agendamento: todo dia útil às 17h00 BRT (20h00 UTC — pega dados do dia anterior).
+Agendamento: todo dia útil às 19h30 BRT (após o fechamento da B3 e da NYSE).
 
 Configurações importantes:
   - catchup=False: não re-executa dias passados em caso de downtime
@@ -31,7 +31,7 @@ from datetime import datetime, timedelta
 from airflow import DAG
 from airflow.operators.python import PythonOperator
 from airflow.operators.bash import BashOperator
-from airflow.utils.dates import days_ago
+import pendulum
 
 # Adiciona o diretório raiz do projeto ao path para importar módulos locais
 # O volume ./finsight é montado em /opt/airflow/finsight no container
@@ -65,8 +65,8 @@ with DAG(
         "Daily pipeline: ingest prices & news → dbt transform → "
         "generate embeddings for RAG"
     ),
-    schedule_interval="0 20 * * 1-5",   # 17h00 BRT = 20h00 UTC (Seg-Sex)
-    start_date=days_ago(1),
+    schedule="30 19 * * 1-5",           # 19h30 no fuso do start_date (Seg-Sex)
+    start_date=pendulum.datetime(2024, 1, 1, tz="America/Sao_Paulo"),
     catchup=False,                      # Não executa dias passados retroativamente
     max_active_runs=1,                  # Serializa execuções (evita race conditions)
     default_args=DEFAULT_ARGS,
@@ -102,8 +102,9 @@ with DAG(
         """Baixa cotações diárias do Yahoo Finance e salva no raw_prices."""
         from ingestion.fetch_prices import fetch_and_store_prices
 
-        # days_lookback=2: pega hoje E ontem (segurança para pregões atrasados)
-        count = fetch_and_store_prices(days_lookback=2)
+        # 5 dias cobre fim de semana + feriado; upsert torna a repetição inofensiva.
+        # Com raw_prices vazia, carrega INITIAL_LOOKBACK_DAYS de histórico.
+        count = fetch_and_store_prices(days_lookback=5)
 
         # Passa o resultado para a próxima task via XCom (auditoria)
         context["task_instance"].xcom_push(key="rows_ingested", value=count)
@@ -153,7 +154,7 @@ with DAG(
         task_id="dbt_run",
         bash_command=(
             "cd /opt/airflow/finsight/dbt && "
-            "dbt run "
+            "/home/airflow/dbt_venv/bin/dbt run "
             "--profiles-dir /opt/airflow/finsight/dbt "
             "--target docker "
             "--no-partial-parse"  # Força reparse completo (mais seguro)
@@ -174,7 +175,7 @@ with DAG(
         task_id="dbt_test",
         bash_command=(
             "cd /opt/airflow/finsight/dbt && "
-            "dbt test "
+            "/home/airflow/dbt_venv/bin/dbt test "
             "--profiles-dir /opt/airflow/finsight/dbt "
             "--target docker"
         ),
@@ -193,24 +194,12 @@ with DAG(
     # É a tarefa mais lenta — pode levar alguns minutos para muitas notícias.
     # =========================================================================
     def run_embed_news(**context):
-        """
-        Gera embeddings das notícias não processadas e salva no pgvector.
+        """Gera embeddings das notícias não processadas e salva no pgvector."""
+        from ai.embed import embed_pending_news
 
-        NOTA (Fase 0-4): Esta função retorna 0 sem erro.
-        Será implementada na Fase 5.
-        """
-        try:
-            from ai.embed import embed_pending_news
-            count = embed_pending_news()
-            context["task_instance"].xcom_push(key="embeddings_created", value=count)
-            return count
-        except ImportError:
-            # Módulo ai/embed.py ainda não existe (Fase 0-4) — OK, segue em frente
-            import logging
-            logging.getLogger(__name__).info(
-                "ai/embed.py not yet implemented (Fase 5). Skipping embedding step."
-            )
-            return 0
+        count = embed_pending_news()
+        context["task_instance"].xcom_push(key="embeddings_created", value=count)
+        return count
 
     task_embed_news = PythonOperator(
         task_id="embed_news",
@@ -218,7 +207,7 @@ with DAG(
         doc_md="""
             **Geração de Embeddings**
             Processa notícias com is_embedded=FALSE e gera vetores semânticos.
-            Implementado na Fase 5. Segue sem erro nas fases anteriores.
+            Falha (em vez de pular) se sentence-transformers não estiver instalado.
         """,
     )
 

@@ -40,8 +40,8 @@ from loguru import logger
 load_dotenv()
 
 # Lê configurações do .env
-LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "gemini").lower()
-LLM_MODEL: str = os.getenv("LLM_MODEL", "gemini-2.0-flash-lite")
+LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "groq").lower()
+LLM_MODEL: str = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")
 
 # Prompt de sistema padrão para o RAG financeiro
 SYSTEM_PROMPT = """You are FinSight, an AI financial analyst assistant.

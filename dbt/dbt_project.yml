@@ -1,0 +1,16 @@
+name: finsight
+version: "1.0.0"
+config-version: 2
+profile: finsight
+
+model-paths: ["models"]
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  finsight:
+    staging:
+      +materialized: view
+      +schema: staging   # → public_staging
+    marts:
+      +materialized: table
+      +schema: marts     # → public_marts (lido pela API e pelo RAG)

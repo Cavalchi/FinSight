@@ -13,8 +13,11 @@
 # =============================================================================
 
 x-airflow-common: &airflow-common
-  # Imagem oficial do Airflow 2.9 (LTS estável)
-  image: apache/airflow:2.9.3
+  # Imagem do Airflow 2.9 + dependências do projeto (ver infra/airflow.Dockerfile)
+  build:
+    context: .
+    dockerfile: infra/airflow.Dockerfile
+  image: finsight-airflow:latest
   environment: &airflow-common-env
     # Conexão com o banco de metadados do Airflow (mesmo Postgres do projeto)
     AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
@@ -26,33 +29,18 @@ x-airflow-common: &airflow-common
     AIRFLOW__CORE__LOAD_EXAMPLES: "false"
     # Fuso horário do agendamento
     AIRFLOW__CORE__DEFAULT_TIMEZONE: America/Sao_Paulo
-    # Pacotes Python do projeto instalados dentro do container Airflow automaticamente.
-    # O container Airflow tem seu próprio Python — não compartilha o .venv local.
-    # Apenas pacotes que o Airflow NÃO inclui por padrão.
-    # sqlalchemy, psycopg2-binary e python-dotenv já vêm com o Airflow —
-    # reinstalar com versão fixada causaria conflito e quebraria o scheduler.
-    _PIP_ADDITIONAL_REQUIREMENTS: >-
-      loguru==0.7.2
-      tenacity==8.4.1
-      yfinance>=0.2.54
-      pandas==2.2.2
-      requests==2.32.3
-      feedparser==6.0.11
-      finnhub-python==2.4.20
-      google-generativeai
-      dbt-postgres>=1.8.0
     # Repasse das variáveis do projeto para dentro dos containers Airflow
     # DATABASE_URL usa "postgres" (nome do serviço Docker) em vez de "localhost"
     # Dentro do container, localhost = o próprio container, não o Postgres!
-    DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB}
-    FINSIGHT_DB_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB}
-    FINNHUB_API_KEY: ${FINNHUB_API_KEY}
-    GEMINI_API_KEY: ${GEMINI_API_KEY}
-    OPENAI_API_KEY: ${OPENAI_API_KEY}
-    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
-    LLM_PROVIDER: ${LLM_PROVIDER}
-    LLM_MODEL: ${LLM_MODEL}
-    STOCK_TICKERS: ${STOCK_TICKERS}
+    DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-finsight}:${POSTGRES_PASSWORD:-finsight123}@postgres/${POSTGRES_DB:-finsight}
+    # Usadas pelo dbt (profiles.yml, target "docker")
+    POSTGRES_USER: ${POSTGRES_USER:-finsight}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-finsight123}
+    POSTGRES_DB: ${POSTGRES_DB:-finsight}
+    FINNHUB_API_KEY: ${FINNHUB_API_KEY:-}
+    STOCK_TICKERS: ${STOCK_TICKERS:-PETR4.SA,VALE3.SA,ITUB4.SA}
+    INITIAL_LOOKBACK_DAYS: ${INITIAL_LOOKBACK_DAYS:-90}
+    EMBEDDING_MODEL: ${EMBEDDING_MODEL:-all-MiniLM-L6-v2}
   volumes:
     # DAGs do projeto montadas dentro do container
     - ./dags:/opt/airflow/dags
@@ -82,8 +70,6 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-finsight}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-finsight123}
       POSTGRES_DB: ${POSTGRES_DB:-finsight}
-      # Script de inicialização cria o banco do Airflow automaticamente
-      POSTGRES_MULTIPLE_DATABASES: airflow
     volumes:
       # Dados do banco persistidos mesmo após docker compose down
       - postgres-data:/var/lib/postgresql/data

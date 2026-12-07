@@ -1,0 +1,15 @@
+version: 2
+
+models:
+  - name: stg_prices
+    columns:
+      - name: ticker
+        data_tests: [not_null]
+      - name: trade_date
+        data_tests: [not_null]
+      - name: close_price
+        data_tests: [not_null]
+  - name: stg_news
+    columns:
+      - name: news_id
+        data_tests: [unique, not_null]

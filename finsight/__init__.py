@@ -1,9 +1,9 @@
-﻿"""
+"""
 finsight/__init__.py
 ====================
 Pacote principal do FinSight.
 
-Exp├Áe a vers├úo e as configura├º├Áes principais para facilitar imports.
+Expõe a versão e as configurações principais para facilitar imports.
 """
 
 __version__ = "0.1.0"

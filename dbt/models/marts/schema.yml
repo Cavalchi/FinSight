@@ -1,0 +1,17 @@
+version: 2
+
+models:
+  - name: daily_metrics
+    description: "Uma linha por ticker e pregão, com retornos, médias móveis e volatilidade."
+    data_tests:
+      - unique:
+          column_name: "ticker || '|' || trade_date::text"
+    columns:
+      - name: ticker
+        data_tests: [not_null]
+      - name: trade_date
+        data_tests: [not_null]
+      - name: adj_close_price
+        data_tests: [not_null]
+      - name: volatility_30d_pct
+        description: "Volatilidade anualizada (%), janela de 30 pregões."

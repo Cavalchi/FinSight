@@ -83,16 +83,20 @@ cd finsight-pipeline
 cp .env.example .env
 # Edit .env and fill in your API keys
 
-# 3. Start all services (Postgres + Airflow)
-docker compose up -d
+# 3. Build and start all services (Postgres + Airflow)
+#    The first build takes a few minutes (torch, sentence-transformers, dbt)
+docker compose up -d --build
 
-# Wait ~30 seconds for services to initialize, then:
+# Wait ~1 minute for services to initialize, then:
 
 # 4. Open Airflow at http://localhost:8080
 #    Login: airflow / airflow
 #    Trigger the "financial_pipeline" DAG manually
+#    (the first run loads 90 days of price history)
 
-# 5. Start the backend API
+# 5. Install the Python deps and start the backend API
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scriptsctivate
+pip install -r requirements.txt
 uvicorn app.api.main:app --port 8000 --reload
 
 # 6. Start the React dashboard
@@ -113,7 +117,7 @@ Change them via `STOCK_TICKERS` in your `.env` file.
 finsight-pipeline/
 ├── docker-compose.yml          # Postgres (pgvector) + full Airflow stack
 ├── .env.example                # All required environment variables
-├── requirements.txt            # Python dependencies (organized by layer)
+├── requirements.txt            # Python dependencies for local runs (API, scripts, tests)
 │
 ├── finsight/                   # Core package
 │   ├── db.py                   # DB connection: SQLAlchemy engine + healthcheck
@@ -125,7 +129,7 @@ finsight-pipeline/
 │
 ├── dbt/                        # Phase 2: data transformation
 │   ├── dbt_project.yml
-│   ├── profiles.yml            # (gitignored — copy from profiles.yml.example)
+│   ├── profiles.yml            # targets "dev" (local) and "docker" (Airflow); reads env vars
 │   └── models/
 │       ├── staging/            # stg_prices, stg_news (views)
 │       └── marts/              # daily_metrics (table)
@@ -151,13 +155,13 @@ finsight-pipeline/
 │           └── index.css       # Global styles + design tokens
 │
 ├── infra/
+│   ├── airflow.Dockerfile      # Airflow image with project deps (dbt in its own venv)
 │   └── init-db/                # SQL scripts auto-run on first Postgres start
 │
-├── docs/
-│   └── demo.gif                # Dashboard demo (Phase 6)
+├── tests/                      # pytest suite (ingestion, embeddings, RAG)
 │
-└── scripts/
-    └── verify_setup.py         # Smoke-test for DB connection and table presence
+└── docs/
+    └── demo.gif                # Dashboard demo (Phase 6)
 ```
 
 ---
@@ -211,7 +215,10 @@ python ingestion/fetch_prices.py --tickers PETR4.SA,VALE3.SA --days 7
 # Test news ingestion
 python ingestion/fetch_news.py --source rss --hours 48
 
-# Run dbt models manually
+# Run the unit tests
+pytest
+
+# Run dbt models manually (needs POSTGRES_USER/PASSWORD/DB in your environment)
 cd dbt && dbt run --profiles-dir . --target dev
 
 # Run dbt tests
